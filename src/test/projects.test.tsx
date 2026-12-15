@@ -8,6 +8,7 @@ import { projects } from "../data/projects";
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
+  window.history.replaceState({}, "", "/");
 });
 
 describe("portfolio project data and UI", () => {
@@ -47,6 +48,22 @@ describe("portfolio project data and UI", () => {
   });
 
   describe("contact form", () => {
+    it("shows a not-configured error and skips fetch when the access key is missing", () => {
+      vi.stubEnv("VITE_WEB3FORMS_KEY", "");
+      const fetchMock = vi.fn();
+      vi.stubGlobal("fetch", fetchMock);
+
+      render(<App />);
+      fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Ada" } });
+      fireEvent.change(screen.getByLabelText("Email"), { target: { value: "ada@example.com" } });
+      fireEvent.change(screen.getByLabelText("Message"), { target: { value: "I would like to discuss a project." } });
+      fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+
+      expect(screen.getByText("Contact form is not configured yet. Please email me directly.")).toBeInTheDocument();
+      expect(screen.queryByText("Thanks! Your message was sent. I’ll reply soon.")).not.toBeInTheDocument();
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
     it("shows validation errors on empty submit", () => {
       render(<App />);
       fireEvent.click(screen.getByRole("button", { name: "Send message" }));
@@ -72,6 +89,11 @@ describe("portfolio project data and UI", () => {
 
       expect(await screen.findByText("Thanks! Your message was sent. I’ll reply soon.")).toBeInTheDocument();
       expect(fetchMock).toHaveBeenCalledOnce();
+      const request = fetchMock.mock.calls[0];
+      const body = JSON.parse(String(request[1]?.body));
+      expect(body.subject).toBe("Portfolio message from Ada");
+      expect(body.access_key).toBe("test-key");
+      expect(body.subject).not.toContain("[AUTOMATED TEST]");
     });
 
     it("shows the error message when the mocked response has success:false", async () => {
@@ -88,6 +110,26 @@ describe("portfolio project data and UI", () => {
       fireEvent.click(screen.getByRole("button", { name: "Send message" }));
 
       expect(await screen.findByText("Message could not be sent. Please try again or email me directly.")).toBeInTheDocument();
+    });
+
+    it("uses the automated subject only for the automated test name", async () => {
+      window.history.replaceState({}, "", "/?run_real_email=1");
+      vi.stubEnv("VITE_WEB3FORMS_KEY", "test-key");
+      const fetchMock = vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({ success: true }),
+      });
+      vi.stubGlobal("fetch", fetchMock);
+
+      render(<App />);
+      fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Automated Test" } });
+      fireEvent.change(screen.getByLabelText("Email"), { target: { value: "automated-test@example.com" } });
+      fireEvent.change(screen.getByLabelText("Message"), { target: { value: "Automated portfolio form verification." } });
+      fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+
+      await screen.findByText("Thanks! Your message was sent. I’ll reply soon.");
+      const body = JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
+      expect(body.subject).toBe("[AUTOMATED TEST] Portfolio form check");
     });
   });
 });

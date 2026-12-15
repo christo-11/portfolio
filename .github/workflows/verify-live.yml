@@ -1,0 +1,129 @@
+name: Verify Live Portfolio
+
+on:
+  deployment_status:
+  schedule:
+    - cron: "30 3 * * *"
+  workflow_dispatch:
+    inputs:
+      send_real_email:
+        description: "Send the optional real automated-email test"
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  live-verification:
+    if: >-
+      github.event_name == 'schedule' ||
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'deployment_status' &&
+       github.event.deployment_status.state == 'success' &&
+       github.event.deployment.environment == 'Production')
+    runs-on: ubuntu-latest
+    env:
+      SITE_URL: ${{ github.event_name == 'deployment_status' && github.event.deployment_status.target_url || 'https://christo11.vercel.app' }}
+      RUN_REAL_EMAIL: ${{ github.event_name == 'workflow_dispatch' && inputs.send_real_email && '1' || '0' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Wait for live site
+        run: |
+          for i in $(seq 1 24); do
+            if curl --fail --silent --show-error --location --max-time 20 "$SITE_URL" >/dev/null; then
+              exit 0
+            fi
+            sleep 5
+          done
+          exit 1
+      - name: Run live Playwright smoke tests
+        run: npm run test:live
+      - name: Upload Playwright report and screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-playwright-results
+          path: |
+            playwright-report/
+            screenshots/live/
+          if-no-files-found: warn
+      - name: Summarize failed live checks
+        if: failure()
+        run: |
+          echo "### Live verification failed" >> "$GITHUB_STEP_SUMMARY"
+          echo "The live smoke test did not pass for $SITE_URL." >> "$GITHUB_STEP_SUMMARY"
+          echo "Review the Playwright report and screenshots artifact." >> "$GITHUB_STEP_SUMMARY"
+
+  lighthouse:
+    if: >-
+      github.event_name == 'schedule' ||
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'deployment_status' &&
+       github.event.deployment_status.state == 'success' &&
+       github.event.deployment.environment == 'Production')
+    runs-on: ubuntu-latest
+    env:
+      SITE_URL: ${{ github.event_name == 'deployment_status' && github.event.deployment_status.target_url || 'https://christo11.vercel.app' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Run desktop Lighthouse
+        run: |
+          npx @lhci/cli@0.14.0 autorun \
+            --collect.url="$SITE_URL" \
+            --collect.numberOfRuns=1 \
+            --collect.settings.preset=desktop \
+            --upload.target=filesystem \
+            --upload.outputDir=.lighthouseci-desktop
+      - name: Run mobile Lighthouse
+        run: |
+          npx @lhci/cli@0.14.0 autorun \
+            --collect.url="$SITE_URL" \
+            --collect.numberOfRuns=1 \
+            --collect.settings.preset=perf \
+            --collect.settings.formFactor=mobile \
+            --upload.target=filesystem \
+            --upload.outputDir=.lighthouseci-mobile
+      - name: Assert Lighthouse categories
+        run: |
+          node <<'NODE'
+          const fs = require("node:fs");
+          const path = require("node:path");
+          for (const dir of [".lighthouseci-desktop", ".lighthouseci-mobile"]) {
+            const reports = fs.readdirSync(dir).filter((name) => name.endsWith(".json"));
+            for (const name of reports) {
+              const report = JSON.parse(fs.readFileSync(path.join(dir, name), "utf8"));
+              const categories = report.categories;
+              const scores = Object.fromEntries(
+                Object.entries(categories).map(([key, value]) => [key, value.score])
+              );
+              const mode = dir.includes("desktop") ? "desktop" : "mobile";
+              if (scores.accessibility < 0.95) throw new Error(`${mode} accessibility ${scores.accessibility}`);
+              if (scores["best-practices"] < 0.95) throw new Error(`${mode} best-practices ${scores["best-practices"]}`);
+              if (scores.seo < 0.95) throw new Error(`${mode} SEO ${scores.seo}`);
+              if (scores.performance < 0.85) console.warn(`::warning::${mode} performance ${scores.performance} is below 0.85`);
+              console.log(`${mode}:`, scores);
+            }
+          }
+          NODE
+      - name: Upload Lighthouse reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lighthouse-reports
+          path: |
+            .lighthouseci-desktop/
+            .lighthouseci-mobile/
+          if-no-files-found: warn

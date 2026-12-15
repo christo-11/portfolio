@@ -61,3 +61,11 @@ If `image` is omitted, category-specific SVG visuals are generated.
 ### GitHub Pages
 
 Set the Vite base path in `vite.config.ts` to `/repository-name/`, then run `npm run build`. Publish `dist/` with GitHub Pages. For a custom domain or a Pages project hosted at the domain root, use `base: "/"`.
+
+## Automatic checks
+
+- **CI** (`.github/workflows/ci.yml`) runs on every push and pull request: dependency installation, unit tests, local Playwright preview tests, and the production build.
+- **Live verification** (`.github/workflows/verify-live.yml`) runs after successful Production deployments, every day at 03:30 UTC, and from manual workflow dispatch. It verifies the live page, metadata, assets, project links and images, navigation, layout, form behavior, PDF download, and Lighthouse categories.
+- Run the live smoke suite locally with `npm run test:live`; set `SITE_URL` to override the deployed URL.
+- Trigger a manual live verification from GitHub Actions under **Verify Live Portfolio**. Enable **send_real_email** only to run the real Web3Forms submission test.
+- GitHub sends an email notification to me when a workflow fails, according to repository notification settings.

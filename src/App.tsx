@@ -22,6 +22,7 @@ export default function App() {
   const [selected, setSelected] = useState(projects[0]);
   const appRef = useRef<HTMLElement>(null);
   const mainRef = useRef<HTMLElement>(null);
+  const detailRef = useRef<HTMLDivElement>(null);
   const [techFilter, setTechFilter] = useState("All");
   const [formStatus, setFormStatus] = useState<"idle"|"sending"|"success"|"error">("idle");
   const [name, setName] = useState("");
@@ -123,13 +124,17 @@ export default function App() {
     setFormStatus("sending");
     setErrorMessage("");
 
+    const isManualRealEmailTest =
+      new URLSearchParams(window.location.search).get("run_real_email") === "1" &&
+      name.trim() === "Automated Test";
+
     try {
       const response = await fetch("https://api.web3forms.com/submit", {
         method: "POST",
         headers: { "Content-Type": "application/json", "Accept": "application/json" },
         body: JSON.stringify({
           access_key: accessKey,
-          subject: `Portfolio message from ${name.trim()}`,
+          subject: isManualRealEmailTest ? "[AUTOMATED TEST] Portfolio form check" : `Portfolio message from ${name.trim()}`,
           from_name: "Portfolio Contact Form",
           name: name.trim(),
           email: email.trim(),
@@ -205,14 +210,28 @@ export default function App() {
           </section>
           <section className="projects-section" id="projects">
             <div className="section-heading project-heading"><h2>Featured Projects</h2><div className="project-tabs" role="tablist">{["All","Full Stack","AI/ML","RAG"].map(tab=><button key={tab} role="tab" aria-selected={filter===tab} className={filter===tab?"active":""} onClick={()=>setFilter(tab)}>{tab}</button>)}</div></div>
-            <div className="project-grid">
-              {visibleProjects.map((project) => (
-                <ProjectCard key={project.id} project={project} selected={selected.id === project.id} onSelect={() => setSelected(project)} />
-              ))}
-              <a className="more-card" href="https://github.com/christo-11" target="_blank" rel="noopener noreferrer">
-                <span>More on GitHub</span>
-                <strong>View profile →</strong>
-              </a>
+            <div className="projects-layout">
+              <div className="project-grid">
+                {visibleProjects.map((project) => (
+                  <ProjectCard key={project.id} project={project} selected={selected.id === project.id} onSelect={() => {
+                    setSelected(project);
+                    if (window.matchMedia("(max-width: 1099px)").matches) {
+                      window.setTimeout(() => detailRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 0);
+                    }
+                  }} />
+                ))}
+                <a className="more-card" href="https://github.com/christo-11" target="_blank" rel="noopener noreferrer">
+                  <span>More on GitHub</span>
+                  <strong>View profile →</strong>
+                </a>
+              </div>
+              <div className="detail-column" ref={detailRef}>
+                <DetailPanel project={selected} onSelectIndex={(direction) => {
+                  const current = projects.findIndex((project) => project.id === selected.id);
+                  const next = (current + direction + projects.length) % projects.length;
+                  setSelected(projects[next]);
+                }} />
+              </div>
             </div>
           </section>
           <section className="experience-section dashboard-section" id="experience">
@@ -290,11 +309,6 @@ export default function App() {
             </div>
           </section>
         </section>
-        <DetailPanel project={selected} onSelectIndex={(direction) => {
-          const current = projects.findIndex((project) => project.id === selected.id);
-          const next = (current + direction + projects.length) % projects.length;
-          setSelected(projects[next]);
-        }} />
       </main>
     </div>
   );
