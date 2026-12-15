@@ -1,36 +1,63 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Christo Varghese Portfolio
 
-## Getting Started
+A responsive Vite + React portfolio for an AI/ML and full-stack engineer.
 
-First, run the development server:
+## Setup
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Scripts
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```bash
+npm run test
+npm run check:links
+npm run lint
+npm run build
+npm run preview
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+`prebuild` runs `check:links` automatically.
 
-## Learn More
+## Editing projects
 
-To learn more about Next.js, take a look at the following resources:
+Edit [src/data/projects.ts](src/data/projects.ts). Replace the repository names in each `githubUrl`. The build stops if a URL is missing, contains `<REPO_NAME>`, or is outside `https://github.com/christo-11/`.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+To add screenshots, place files in `public/projects/<project-id>.jpg` or `<project-id>.webp` and set the matching project `image` value. For example:
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+```ts
+image: "/projects/nexus.jpg"
+```
 
-## Deploy on Vercel
+If `image` is omitted, category-specific SVG visuals are generated.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Adding project images
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- Use a recommended image size of 1600 x 1000 pixels.
+- Export WebP or JPG files under 300 KB.
+- Name each file after the project's `id`, such as `nexus.webp` or `nexus.jpg`.
+- Place files in `public/projects/`.
+- Set the project `image` path and descriptive `imageAlt` text in `src/data/projects.ts`.
+
+## Contact form setup
+
+1. Create a free access key at [web3forms.com](https://web3forms.com/).
+2. Copy `.env.example` to `.env.local` and set `VITE_WEB3FORMS_KEY` to your access key.
+3. Restart the Vite development server so the environment variable is loaded.
+4. In Vercel or Netlify, add `VITE_WEB3FORMS_KEY` in the project environment-variable settings and redeploy.
+5. In the Web3Forms dashboard, restrict the key to your portfolio domain.
+
+## Deploy
+
+### Vercel
+
+1. Import the repository in Vercel.
+2. Framework preset: Vite.
+3. Build command: `npm run build`.
+4. Output directory: `dist`.
+
+### GitHub Pages
+
+Set the Vite base path in `vite.config.ts` to `/repository-name/`, then run `npm run build`. Publish `dist/` with GitHub Pages. For a custom domain or a Pages project hosted at the domain root, use `base: "/"`.
