@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { mkdir } from "node:fs/promises";
 
-const widths = [360, 390, 768, 1280, 1920];
+const widths = [360, 390, 393, 768, 1280, 1920];
 
 test("responsive layout has no horizontal overflow or section overlap", async ({ page }) => {
   await mkdir("screenshots", { recursive: true });
