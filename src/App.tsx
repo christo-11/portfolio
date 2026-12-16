@@ -51,24 +51,31 @@ export default function App() {
   };
 
   useEffect(() => {
-    const scroller = mainRef.current;
+    // The page scrolls with the window (not an inner container), so listen there.
     const updateSpy = () => {
-      if (!scroller) return;
+      const atBottom = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 8;
+      if (atBottom) {
+        setActiveSection(sectionIds.length - 1);
+        return;
+      }
+      const offset = window.matchMedia("(max-width: 1099px)").matches ? 96 : 40;
       let nearest = 0;
       let distance = Number.POSITIVE_INFINITY;
       sectionIds.forEach((id, index) => {
         const rect = document.getElementById(id)?.getBoundingClientRect();
-        if (rect && Math.abs(rect.top - 100) < distance) {
-          distance = Math.abs(rect.top - 100);
+        if (rect && Math.abs(rect.top - offset) < distance) {
+          distance = Math.abs(rect.top - offset);
           nearest = index;
         }
       });
       setActiveSection(nearest);
     };
-    scroller?.addEventListener("scroll", updateSpy, { passive: true });
-
+    updateSpy();
+    window.addEventListener("scroll", updateSpy, { passive: true });
+    window.addEventListener("resize", updateSpy);
     return () => {
-      scroller?.removeEventListener("scroll", updateSpy);
+      window.removeEventListener("scroll", updateSpy);
+      window.removeEventListener("resize", updateSpy);
     };
   }, []);
   useEffect(() => {
@@ -313,4 +320,3 @@ export default function App() {
     </div>
   );
 }
-
