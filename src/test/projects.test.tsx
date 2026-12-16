@@ -1,8 +1,8 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import App from "../App";
-import { DetailPanel } from "../components/DetailPanel";
-import { ProjectVisual } from "../components/ProjectVisual";
+import { Projects } from "../components/Projects";
+import { ProjectArt } from "../components/ProjectArt";
 import { projects } from "../data/projects";
 
 afterEach(() => {
@@ -12,18 +12,50 @@ afterEach(() => {
 });
 
 describe("portfolio project data and UI", () => {
-  it("filters projects by category", () => {
-    render(<App />);
-    fireEvent.click(screen.getByRole("tab", { name: "RAG" }));
-    expect(screen.getByText("DocuMind-AI")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "View Nexus-CRM details" })).not.toBeInTheDocument();
+  it("renders a project card for every entry in projects.ts", () => {
+    render(<Projects />);
+
+    expect(screen.getAllByRole("article")).toHaveLength(projects.length);
+    projects.forEach((project) => {
+      expect(screen.getByRole("heading", { name: project.title })).toBeInTheDocument();
+    });
   });
 
-  it("updates the detail panel when a project changes", async () => {
-    const { rerender } = render(<DetailPanel project={projects[0]} onSelectIndex={() => {}} />);
-    expect(screen.getAllByRole("heading", { name: "Nexus-CRM" }).length).toBeGreaterThan(0);
-    rerender(<DetailPanel project={projects[1]} onSelectIndex={() => {}} />);
-    expect(await screen.findByRole("heading", { name: "DocuMind-AI" })).toBeInTheDocument();
+  it("renders a valid repository link for every project card", () => {
+    render(<Projects />);
+
+    projects.forEach((project) => {
+      const card = screen.getByRole("heading", { name: project.title }).closest("article");
+      const link = card?.querySelector<HTMLAnchorElement>('a[href^="https://github.com/"]');
+      expect(link?.href).toBe(project.githubUrl);
+      expect(link?.rel).toContain("noopener");
+    });
+  });
+
+  it("keeps image previews dismissible with Escape", async () => {
+    render(<Projects />);
+    fireEvent.click(screen.getByRole("button", { name: `Open ${projects[0].title} image` }));
+
+    expect(screen.getByRole("dialog", { name: `${projects[0].title} image preview` })).toBeInTheDocument();
+    fireEvent.keyDown(document, { key: "Escape" });
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("shows animated category artwork when a project has no image", () => {
+    const projectWithoutImage = { ...projects[0], image: "" };
+    render(<ProjectArt project={projectWithoutImage} />);
+
+    expect(screen.getByRole("img", { name: `Full Stack project artwork for ${projectWithoutImage.title}` })).toBeInTheDocument();
+  });
+
+  it("falls back without WebGL while keeping the main content usable", async () => {
+    render(<App />);
+
+    await waitFor(() => expect(document.body).toHaveClass("nogl"));
+    expect(screen.getByRole("navigation", { name: "Sections" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Christo Varghese" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Send message" })).toBeInTheDocument();
   });
 
   it("uses a valid GitHub URL for every project", () => {
@@ -40,14 +72,25 @@ describe("portfolio project data and UI", () => {
     });
   });
 
-  it("shows the generated visual fallback when an image errors", () => {
-    render(<ProjectVisual project={projects[0]} />);
-    const image = screen.getByRole("img", { name: projects[0].imageAlt });
-    fireEvent.error(image);
-    expect(screen.getByRole("img", { name: "Full-stack browser and database architecture" })).toBeInTheDocument();
-  });
-
   describe("contact form", () => {
+    it("shows a manual-copy fallback when clipboard access is unavailable", async () => {
+      const originalClipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+      Object.defineProperty(navigator, "clipboard", {
+        configurable: true,
+        value: { writeText: vi.fn().mockRejectedValue(new Error("Clipboard unavailable")) },
+      });
+
+      try {
+        render(<App />);
+        fireEvent.click(screen.getByRole("button", { name: "Copy" }));
+
+        expect(await screen.findByRole("button", { name: "Select & copy" })).toBeInTheDocument();
+      } finally {
+        if (originalClipboard) Object.defineProperty(navigator, "clipboard", originalClipboard);
+        else Reflect.deleteProperty(navigator, "clipboard");
+      }
+    });
+
     it("shows a not-configured error and skips fetch when the access key is missing", () => {
       vi.stubEnv("VITE_WEB3FORMS_KEY", "");
       const fetchMock = vi.fn();

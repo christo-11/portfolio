@@ -1,8 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
-import { mkdir } from "node:fs/promises";
 
 const baseURL = (process.env.SITE_URL || "https://christo11.vercel.app").replace(/\/$/, "");
-const widths = [360, 390, 768, 1280, 1920];
+const widths = [360, 390, 412, 768, 1024, 1280, 1440, 1920];
+
+async function skipIntro(page: Page) {
+  const intro = page.locator(".boot-screen");
+  if (await intro.isVisible().catch(() => false)) await intro.click({ force: true });
+}
 
 async function absoluteAsset(page: Page, path: string) {
   return page.goto(`${baseURL}${path}`);
@@ -22,6 +26,7 @@ test("page loads cleanly", async ({ page }) => {
   });
 
   const response = await page.goto(baseURL, { waitUntil: "networkidle" });
+  await skipIntro(page);
   expect(response?.status()).toBe(200);
   expect(consoleErrors).toEqual([]);
   expect(failedRequests).toEqual([]);
@@ -85,10 +90,13 @@ test("public SEO and downloadable assets return valid responses", async ({ reque
 
 test("project cards and images are valid", async ({ page, request }) => {
   await page.goto(baseURL, { waitUntil: "networkidle" });
-  const githubLinks = await page.locator('a[href^="https://github.com/christo-11/"]').evaluateAll((links) =>
-    [...new Set(links.map((link) => (link as HTMLAnchorElement).href))]
+  await skipIntro(page);
+  const cards = page.locator(".project-card");
+  await expect(cards).toHaveCount(5);
+  const githubLinks = await cards.locator('a[href^="https://github.com/christo-11/"]').evaluateAll((links) =>
+    links.map((link) => (link as HTMLAnchorElement).href)
   );
-  expect(githubLinks.length).toBeGreaterThan(0);
+  expect(new Set(githubLinks).size).toBe(5);
 
   for (const href of githubLinks) {
     expect(href).toMatch(/^https:\/\/github\.com\/christo-11\/.+/);
@@ -105,14 +113,19 @@ test("project cards and images are valid", async ({ page, request }) => {
     expect([200, 301, 302, 307, 308]).toContain(response.status());
   }
 
-  const imageStates = await page.locator("img").evaluateAll((images) =>
-    images.map((image) => ({
+  const imageStates = await page.locator(".project-card img").evaluateAll(async (images) => {
+    await Promise.all(images.map(async (image) => {
+      const element = image as HTMLImageElement;
+      element.loading = "eager";
+      await element.decode();
+    }));
+    return images.map((image) => ({
       src: (image as HTMLImageElement).currentSrc || (image as HTMLImageElement).src,
       naturalWidth: (image as HTMLImageElement).naturalWidth,
       alt: (image as HTMLImageElement).alt,
-    }))
-  );
-  expect(imageStates.length).toBeGreaterThan(0);
+    }));
+  });
+  expect(imageStates).toHaveLength(5);
   for (const image of imageStates) {
     expect(image.naturalWidth, `${image.src} natural width`).toBeGreaterThan(0);
     expect(image.alt.trim(), `${image.src} alt text`).not.toBe("");
@@ -121,6 +134,7 @@ test("project cards and images are valid", async ({ page, request }) => {
 
 test("navigation and external links are safe", async ({ page }) => {
   await page.goto(baseURL, { waitUntil: "networkidle" });
+  await skipIntro(page);
   const badHashLinks = await page.locator('a[href="#"]').count();
   expect(badHashLinks).toBe(0);
 
@@ -137,45 +151,46 @@ test("navigation and external links are safe", async ({ page }) => {
     expect(link.rel.split(/\s+/), `${link.href} rel`).toContain("noopener");
   }
 
-  const navButtons = page.locator(".sidebar .side-icon");
-  for (let index = 0; index < await navButtons.count(); index++) {
-    const button = navButtons.nth(index);
-    const label = await button.getAttribute("aria-label");
-    if (!label) continue;
-    await button.click();
+  const navLinks = page.locator(".site-nav a");
+  await expect(navLinks).toHaveCount(6);
+  for (let index = 0; index < await navLinks.count(); index++) {
+    const link = navLinks.nth(index);
+    const label = await link.textContent();
+    const href = await link.getAttribute("href");
+    const id = href?.slice(1);
+    await link.click();
     await page.waitForTimeout(350);
-    const id = await button.evaluate((element) => {
-      const aria = element.getAttribute("aria-label")?.toLowerCase();
-      return aria === "home" ? "home" : aria === "skills" ? "skills" : aria === "projects" ? "projects" : aria === "experience" ? "experience" : aria === "education" ? "education" : "contact";
-    });
     expect(await page.locator(`#${id}`).count(), `${label} section exists`).toBe(1);
   }
 });
 
 test("responsive layout has no overflow or panel/form overlap", async ({ page }) => {
-  await mkdir("screenshots/live", { recursive: true });
   for (const width of widths) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto(baseURL, { waitUntil: "networkidle" });
-    await page.screenshot({ path: `screenshots/live/portfolio-${width}.png`, fullPage: true });
+    await skipIntro(page);
+    await page.evaluate(() => { document.documentElement.style.scrollBehavior = "auto"; });
 
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
     expect(overflow, `horizontal overflow at ${width}px`).toBeTruthy();
+    expect(await page.locator(".project-strip").evaluate((strip) => strip.scrollWidth > strip.clientWidth)).toBeTruthy();
 
-    const overlap = await page.evaluate(() => {
-      const panel = document.querySelector<HTMLElement>(".detail-panel");
-      const form = document.querySelector<HTMLElement>(".contact-form");
-      if (!panel || !form) return false;
-      const a = panel.getBoundingClientRect();
-      const b = form.getBoundingClientRect();
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    const footerOverlap = await page.evaluate(() => {
+      const footer = document.querySelector<HTMLElement>(".site-footer");
+      const nav = document.querySelector<HTMLElement>(".site-nav");
+      if (!footer || !nav) return false;
+      const a = footer.getBoundingClientRect();
+      const b = nav.getBoundingClientRect();
       return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
     });
-    expect(overlap, `panel overlaps contact form at ${width}px`).toBeFalsy();
+    expect(footerOverlap, `navigation overlaps the footer at ${width}px`).toBeFalsy();
   }
 });
 
 test("contact form renders, validates, and supports mocked submission", async ({ page }) => {
   await page.goto(`${baseURL}/#contact`);
+  await skipIntro(page);
   await page.waitForSelector(".contact-form");
 
   await page.getByRole("button", { name: "Send message" }).click();
@@ -199,6 +214,7 @@ test("contact form renders, validates, and supports mocked submission", async ({
 
 test("resume button downloads a PDF larger than 10 KB", async ({ page }) => {
   await page.goto(baseURL, { waitUntil: "networkidle" });
+  await skipIntro(page);
   const downloadPromise = page.waitForEvent("download");
   await page.getByRole("link", { name: "Download Resume" }).first().click();
   const download = await downloadPromise;
