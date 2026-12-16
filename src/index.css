@@ -514,6 +514,12 @@ p, h1, h2, h3, a, span, li { overflow-wrap: anywhere; }
 }
 @media (min-width: 900px) { .visitor { display: flex; } }
 
+/* Landscape tablets and phones use a side-by-side project/detail layout. */
+@media (orientation: landscape) and (min-width: 720px) and (max-width: 1099px) {
+  .projects-layout { grid-template-columns: minmax(0, 1.4fr) minmax(260px, 0.8fr); align-items: start; }
+  .project-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 180px), 1fr)); }
+}
+
 /* =========================================================
    >= 1100px  desktop: sidebar rail + sticky detail panel
    ========================================================= */

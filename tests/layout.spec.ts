@@ -1,13 +1,21 @@
 import { expect, test } from "@playwright/test";
 import { mkdir } from "node:fs/promises";
 
-const widths = [360, 390, 393, 768, 1280, 1920];
+const viewports = [
+  { width: 360, height: 900 },
+  { width: 390, height: 900 },
+  { width: 393, height: 852 },
+  { width: 768, height: 900 },
+  { width: 852, height: 393 },
+  { width: 1280, height: 900 },
+  { width: 1920, height: 900 },
+];
 
 test("responsive layout has no horizontal overflow or section overlap", async ({ page }) => {
   await mkdir("screenshots", { recursive: true });
 
-  for (const width of widths) {
-    await page.setViewportSize({ width, height: 900 });
+  for (const { width, height } of viewports) {
+    await page.setViewportSize({ width, height });
     await page.goto("/");
     await page.waitForLoadState("networkidle");
 
@@ -31,6 +39,17 @@ test("responsive layout has no horizontal overflow or section overlap", async ({
       expect(panelAndFormOverlap, `project panel overlaps contact form at ${width}px in ${id}`).toBeFalsy();
     }
 
-    await page.screenshot({ path: `screenshots/portfolio-${width}.png`, fullPage: true });
+    const projectLayout = await page.evaluate(() => {
+      const grid = document.querySelector<HTMLElement>(".project-grid")?.getBoundingClientRect();
+      const detail = document.querySelector<HTMLElement>(".detail-column")?.getBoundingClientRect();
+      return grid && detail ? { gridRight: grid.right, gridBottom: grid.bottom, detailLeft: detail.left, detailTop: detail.top } : null;
+    });
+    if (width >= 720 && width < 1100 && height < width) {
+      expect(projectLayout?.detailLeft, `project detail should sit beside cards in landscape at ${width}px`).toBeGreaterThanOrEqual(projectLayout?.gridRight ?? Infinity);
+    } else if (width < 1100) {
+      expect(projectLayout?.detailTop, `project detail should stack below cards in portrait at ${width}px`).toBeGreaterThanOrEqual(projectLayout?.gridBottom ?? Infinity);
+    }
+
+    await page.screenshot({ path: `screenshots/portfolio-${width}x${height}.png`, fullPage: true });
   }
 });
