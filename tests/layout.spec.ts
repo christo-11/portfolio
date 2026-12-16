@@ -72,6 +72,7 @@ test("WebGL-disabled mode retains usable portfolio content", async ({ page }) =>
   await page.addInitScript(() => {
     Object.defineProperty(window, "WebGLRenderingContext", { configurable: true, value: undefined });
     Object.defineProperty(window, "WebGL2RenderingContext", { configurable: true, value: undefined });
+    Object.defineProperty(navigator, "hardwareConcurrency", { configurable: true, value: 8 });
   });
   await page.goto("/");
   await page.locator(".boot-screen").click({ force: true });
@@ -81,4 +82,22 @@ test("WebGL-disabled mode retains usable portfolio content", async ({ page }) =>
   await expect(page.getByRole("navigation", { name: "Sections" })).toBeVisible();
   await expect(page.locator(".project-card")).toHaveCount(5);
   await expect(page.getByRole("button", { name: "Send message" })).toBeVisible();
+});
+
+test("small viewports use the CSS background without requesting Three.js", async ({ page }) => {
+  const threeChunkRequests: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().includes("ThreeBackgroundCanvas")) threeChunkRequests.push(request.url());
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "hardwareConcurrency", { configurable: true, value: 8 });
+  });
+
+  await page.goto("/");
+
+  await expect(page.locator("body")).toHaveClass(/nogl/);
+  await expect(page.locator("#gl")).toHaveCount(0);
+  expect(threeChunkRequests).toHaveLength(0);
+  await expect(page.getByRole("heading", { name: "Christo Varghese" })).toBeVisible();
 });
